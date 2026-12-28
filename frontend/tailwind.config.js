@@ -5,7 +5,7 @@ export default {
     extend: {
       colors: {
         ink: "#172033",
-        muted: "#707b91",
+        muted: "#626d82",
         brand: "#5b5ce2",
         canvas: "#f6f7fb",
       },

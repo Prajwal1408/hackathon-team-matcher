@@ -3,8 +3,9 @@ import { api } from "./api";
 import EventsView from "./components/EventsView";
 import MatcherView from "./components/MatcherView";
 import RequestsView from "./components/RequestsView";
+import TeamView from "./components/TeamView";
 
-const tabs = ["Events", "Skill Matcher", "Team Requests"];
+const tabs = ["Events", "Skill Matcher", "My Team", "Team Requests"];
 
 export default function App() {
   const [events, setEvents] = useState([]);
@@ -12,6 +13,8 @@ export default function App() {
   const [activeEvent, setActiveEvent] = useState(null);
   const [profiles, setProfiles] = useState([]);
   const [activeProfileId, setActiveProfileId] = useState("");
+  const [teamRequests, setTeamRequests] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("Events");
   const [error, setError] = useState("");
   const reportError = useCallback((message) => setError(message), []);
@@ -36,7 +39,32 @@ export default function App() {
   useEffect(() => {
     if (!activeEvent) return;
     loadProfiles(activeEvent.id).catch((err) => setError(err.message));
-  }, [activeEvent, loadProfiles]);
+  }, [activeEvent?.id, loadProfiles]);
+
+  useEffect(() => {
+    if (!activeEvent || !activeProfileId) {
+      setTeamRequests([]);
+      setRequestsLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setRequestsLoading(true);
+    api.getRequests(activeEvent.id, activeProfileId)
+      .then((list) => { if (!cancelled) setTeamRequests(list); })
+      .catch((err) => { if (!cancelled) setError(err.message); })
+      .finally(() => { if (!cancelled) setRequestsLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeEvent?.id, activeProfileId]);
+
+  const refreshRequests = useCallback(async () => {
+    if (!activeEvent || !activeProfileId) {
+      setTeamRequests([]);
+      return [];
+    }
+    const list = await api.getRequests(activeEvent.id, activeProfileId);
+    setTeamRequests(list);
+    return list;
+  }, [activeEvent?.id, activeProfileId]);
 
   function selectEvent(event) {
     setProfiles([]);
@@ -68,6 +96,7 @@ export default function App() {
       setActiveEvent(null);
       setProfiles([]);
       setActiveProfileId("");
+      setTeamRequests([]);
       setActiveTab("Events");
     }
     setError("");
@@ -93,44 +122,57 @@ export default function App() {
   }
 
   const activeProfile = profiles.find((profile) => String(profile.id) === activeProfileId);
+  const pendingIncomingCount = teamRequests.filter(
+    (request) => request.to_profile_id === activeProfile?.id && request.status === "pending",
+  ).length;
 
   return (
     <div className="min-h-screen bg-canvas">
       <header className="border-b border-slate-200/80 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
           <a href="#" className="flex items-center gap-3 text-ink no-underline">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand text-lg font-bold text-white">h</span>
-            <span>
-              <span className="block text-sm font-bold tracking-tight">hackmatch</span>
-              <span className="block text-xs text-muted">Find your people. Build something great.</span>
-            </span>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-lg font-bold text-white">h</span>
+            <span className="block text-sm font-bold tracking-tight">hackmatch</span>
           </a>
-          <span className="hidden rounded-full bg-violet-50 px-3 py-1.5 text-xs font-semibold text-brand sm:block">Community-powered matching</span>
+          {activeEvent && profiles.length > 0 && (
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <span>Acting as</span>
+              <select
+                aria-label="Acting as profile"
+                value={activeProfileId}
+                onChange={(event) => setActiveProfileId(event.target.value)}
+                className="max-w-56 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-ink"
+              >
+                {profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>{profile.display_name} · {profile.role_desired}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
-        <div className="mb-8">
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-brand">Hackathon Team & Skill Matcher</p>
-          <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">Make your next idea a team effort.</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">Discover collaborators whose skills, working style, and goals make a great fit.</p>
+      <main className="mx-auto max-w-6xl px-5 py-4 sm:px-8 sm:py-6">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand">Hackathon Team &amp; Skill Matcher</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Make your next idea a team effort.</h1>
+          </div>
+          {activeEvent && <p className="text-sm font-medium text-slate-700">{activeEvent.name}</p>}
         </div>
 
-        <nav className="mb-7 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm" aria-label="Main navigation">
+        <nav className="mb-5 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm" aria-label="Main navigation">
           {tabs.map((tab) => (
-            <button key={tab} onClick={() => setActiveTab(tab)} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${activeTab === tab ? "bg-brand text-white shadow-sm" : "text-muted hover:bg-slate-50 hover:text-ink"}`}>
+            <button key={tab} onClick={() => setActiveTab(tab)} aria-current={activeTab === tab ? "page" : undefined} className={`flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === tab ? "bg-brand text-white shadow-sm" : "text-slate-700 hover:bg-slate-50 hover:text-ink"}`}>
               {tab}
+              {tab === "Team Requests" && pendingIncomingCount > 0 && (
+                <span className={`grid min-w-5 place-items-center rounded-full px-1.5 py-0.5 text-xs font-bold ${activeTab === tab ? "bg-white text-brand" : "bg-amber-100 text-amber-900"}`}>{pendingIncomingCount}</span>
+              )}
             </button>
           ))}
         </nav>
 
-        {error && <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")} className="rounded px-2 py-1 font-bold hover:bg-red-100">×</button></div>}
-        {activeTab !== "Events" && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-100 bg-violet-50/70 px-4 py-3">
-            <div className="text-sm"><span className="text-muted">Active event</span><span className="ml-2 font-semibold text-ink">{activeEvent?.name || "Choose an event to get started"}</span></div>
-            {activeEvent && <button className="text-sm font-semibold text-brand hover:underline" onClick={() => setActiveTab("Events")}>Change event</button>}
-          </div>
-        )}
+        {error && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")} className="rounded px-2 py-1 font-bold hover:bg-red-100">×</button></div>}
 
         {activeTab === "Events" && (
           <EventsView
@@ -150,18 +192,28 @@ export default function App() {
             profiles={profiles}
             events={events}
             activeProfileId={activeProfileId}
+            teamRequests={teamRequests}
             onProfileChange={setActiveProfileId}
             onProfileCreated={handleProfileCreated}
             onProfileSaved={handleProfileSaved}
             onProfilesChanged={handleProfilesChanged}
+            onRequestsChanged={refreshRequests}
             onError={reportError}
           />
         )}
+        {activeTab === "My Team" && <TeamView event={activeEvent} profile={activeProfile} />}
         {activeTab === "Team Requests" && (
-          <RequestsView event={activeEvent} profile={activeProfile} onError={reportError} />
+          <RequestsView
+            event={activeEvent}
+            profile={activeProfile}
+            requests={teamRequests}
+            loading={requestsLoading}
+            onRequestsChanged={refreshRequests}
+            onError={reportError}
+          />
         )}
       </main>
-      <footer className="mx-auto max-w-6xl px-5 pb-8 text-xs text-slate-400 sm:px-8">Built for better teams, not just bigger teams.</footer>
+      <footer className="mx-auto max-w-6xl px-5 pb-8 text-sm text-slate-600 sm:px-8">Built for better teams, not just bigger teams.</footer>
     </div>
   );
 }

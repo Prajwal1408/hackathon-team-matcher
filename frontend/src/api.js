@@ -1,4 +1,4 @@
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -28,6 +28,7 @@ export const api = {
   deleteEvent: (eventId) =>
     request(`/events/${eventId}`, { method: "DELETE" }),
   getProfiles: (eventId) => request(`/profiles?event_id=${eventId}`),
+  getProfileOptions: () => request("/profiles/options"),
   createProfile: (payload) =>
     request("/profiles", { method: "POST", body: JSON.stringify(payload) }),
   updateProfile: (profileId, payload) =>
@@ -35,6 +36,7 @@ export const api = {
   deleteProfile: (profileId) =>
     request(`/profiles/${profileId}`, { method: "DELETE" }),
   getMatches: (profileId) => request(`/matches/${profileId}`),
+  getTeam: (profileId) => request(`/teams/${profileId}`),
   createRequest: (payload) =>
     request("/team-requests", { method: "POST", body: JSON.stringify(payload) }),
   getRequests: (eventId, profileId) =>
@@ -51,4 +53,5 @@ export const api = {
     }),
   deleteRequest: (requestId) =>
     request(`/team-requests/${requestId}`, { method: "DELETE" }),
+  loadSampleData: () => request("/seed", { method: "POST" }),
 };

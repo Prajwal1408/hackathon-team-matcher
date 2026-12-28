@@ -6,6 +6,7 @@ from ..database import get_db
 from ..models import Profile
 from ..schemas import MatchRead
 from ..services.matcher import rank_candidates
+from ..services.teams import accepted_team_for_profile
 from .profiles import profile_to_read
 
 router = APIRouter(tags=["matching"])
@@ -18,6 +19,9 @@ def get_matches(profile_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Profile not found")
     profiles = list(
         db.scalars(select(Profile).where(Profile.event_id == requester.event_id))
+    )
+    accepted_team_ids = accepted_team_for_profile(
+        db, requester.event_id, requester.id
     )
     results = []
     for result in rank_candidates(requester, profiles):
@@ -37,5 +41,6 @@ def get_matches(profile_id: int, db: Session = Depends(get_db)):
                 )
             }
         )
+        match["already_teammate"] = result["profile"].id in accepted_team_ids
         results.append(match)
     return results

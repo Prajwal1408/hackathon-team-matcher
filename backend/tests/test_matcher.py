@@ -132,6 +132,67 @@ def test_score_is_bounded_and_same_role_is_not_complementary():
     assert result["complementary_role"] is False
 
 
+def test_role_synonyms_normalize_and_timezone_offsets_score_by_hour_difference():
+    requester = Profile(
+        id=1,
+        event_id=1,
+        display_name="A",
+        role_desired="Frontend",
+        skills_json=["reactjs"],
+        timezone="IST",
+        availability_hours=20,
+    )
+    backend = Profile(
+        id=2,
+        event_id=1,
+        display_name="B",
+        role_desired="Backend Developer",
+        skills_json=["python"],
+        timezone="Asia/Kolkata",
+        availability_hours=20,
+    )
+    nearby_timezone = Profile(
+        id=3,
+        event_id=1,
+        display_name="C",
+        role_desired="Backend",
+        skills_json=["python"],
+        timezone="UTC",
+        availability_hours=20,
+    )
+
+    same_offset = score_candidate(requester, backend)
+    different_offset = score_candidate(requester, nearby_timezone)
+
+    assert same_offset["role_score"] == 40
+    assert same_offset["availability_score"] == 20
+    assert different_offset["availability_score"] == 15
+
+
+def test_profile_options_and_skill_aliases_are_canonical(client: TestClient):
+    event = create_event(client)
+    profile = client.post(
+        "/profiles",
+        json={
+            "event_id": event["id"],
+            "display_name": "Alias User",
+            "role_desired": "Frontend",
+            "skills": ["ReactJS", "react", " JS "],
+            "timezone": "IST",
+            "availability_hours": 20,
+        },
+    )
+    options = client.get("/profiles/options")
+
+    assert profile.status_code == 201
+    assert profile.json()["role_desired"] == "Frontend Developer"
+    assert profile.json()["skills"] == ["react", "javascript"]
+    assert profile.json()["timezone"] == "Asia/Kolkata"
+    assert options.status_code == 200
+    assert "Backend Developer" in options.json()["roles"]
+    assert "Asia/Kolkata" in options.json()["timezones"]
+
+
 def test_event_patch_updates_name_and_dates(client: TestClient):
     event = create_event(client)
 
@@ -144,6 +205,47 @@ def test_event_patch_updates_name_and_dates(client: TestClient):
     assert response.json()["name"] == "Summer Hack"
     assert response.json()["start_date"] == "2027-06-02"
     assert response.json()["deadline"] == "2027-06-20"
+
+
+def test_event_rejects_deadline_before_start_and_lowering_below_accepted_team(client: TestClient):
+    invalid_create = client.post(
+        "/events",
+        json={
+            "name": "Bad Dates",
+            "platform": "Local",
+            "start_date": "2027-05-10",
+            "deadline": "2027-05-01",
+            "max_team_size": 4,
+        },
+    )
+    event = create_event(client)
+    invalid_patch = client.patch(
+        f"/events/{event['id']}",
+        json={"start_date": "2027-05-11", "deadline": "2027-05-10"},
+    )
+    first = create_profile(client, event["id"], "First", ["python"])
+    second = create_profile(client, event["id"], "Second", ["react"])
+    third = create_profile(client, event["id"], "Third", ["figma"])
+    for sender, recipient in ((first, second), (second, third)):
+        request = client.post(
+            "/team-requests",
+            json={
+                "event_id": event["id"],
+                "from_profile_id": sender["id"],
+                "to_profile_id": recipient["id"],
+            },
+        ).json()
+        assert client.patch(
+            f"/team-requests/{request['id']}",
+            json={"status": "accepted"},
+        ).status_code == 200
+
+    lower_cap = client.patch(f"/events/{event['id']}", json={"max_team_size": 2})
+
+    assert invalid_create.status_code == 422
+    assert invalid_patch.status_code == 422
+    assert lower_cap.status_code == 409
+    assert "largest accepted team (3)" in lower_cap.json()["detail"]
 
 
 def test_startup_migrates_existing_events_without_adding_seed_data(tmp_path, monkeypatch):
@@ -274,6 +376,135 @@ def test_duplicate_pending_request_is_rejected_in_either_direction(client: TestC
 
     assert first_response.status_code == 201
     assert duplicate_response.status_code == 409
+
+
+def test_accepted_teammates_cannot_be_reinvited_or_accept_stale_duplicate(client: TestClient):
+    event = create_event(client)
+    first = create_profile(client, event["id"], "A", ["python"])
+    second = create_profile(client, event["id"], "B", ["react"])
+    third = create_profile(client, event["id"], "C", ["figma"])
+
+    def create_request(sender, recipient):
+        response = client.post(
+            "/team-requests",
+            json={
+                "event_id": event["id"],
+                "from_profile_id": sender["id"],
+                "to_profile_id": recipient["id"],
+            },
+        )
+        assert response.status_code == 201
+        return response.json()
+
+    stale_request = create_request(first, third)
+    first_pair = create_request(first, second)
+    accepted_first_pair = client.patch(
+        f"/team-requests/{first_pair['id']}",
+        json={"status": "accepted"},
+    )
+    bridge_request = create_request(second, third)
+    accepted_bridge = client.patch(
+        f"/team-requests/{bridge_request['id']}",
+        json={"status": "accepted"},
+    )
+    stale_accept = client.patch(
+        f"/team-requests/{stale_request['id']}",
+        json={"status": "accepted"},
+    )
+    reverse_invite = client.post(
+        "/team-requests",
+        json={
+            "event_id": event["id"],
+            "from_profile_id": second["id"],
+            "to_profile_id": first["id"],
+        },
+    )
+    matches = client.get(f"/matches/{first['id']}")
+
+    assert accepted_first_pair.status_code == 200
+    assert accepted_bridge.status_code == 200
+    assert stale_accept.status_code == 409
+    assert stale_accept.json()["detail"] == "These profiles are already connected as accepted teammates"
+    assert reverse_invite.status_code == 409
+    assert {match["id"]: match["already_teammate"] for match in matches.json()} == {
+        second["id"]: True,
+        third["id"]: True,
+    }
+
+
+def test_team_endpoint_reports_missing_roles_skills_and_available_seats(client: TestClient):
+    event = create_event(client)
+    first = client.post(
+        "/profiles",
+        json={
+            "event_id": event["id"],
+            "display_name": "Backend",
+            "role_desired": "Backend",
+            "skills": ["python"],
+            "timezone": "UTC",
+            "availability_hours": 20,
+        },
+    ).json()
+    teammate = create_profile(client, event["id"], "Teammate", ["sql"])
+    candidate = client.post(
+        "/profiles",
+        json={
+            "event_id": event["id"],
+            "display_name": "Designer",
+            "role_desired": "UI/UX Designer",
+            "skills": ["ReactJS", "figma"],
+            "timezone": "UTC",
+            "availability_hours": 20,
+        },
+    ).json()
+    request = client.post(
+        "/team-requests",
+        json={
+            "event_id": event["id"],
+            "from_profile_id": first["id"],
+            "to_profile_id": teammate["id"],
+        },
+    ).json()
+    assert client.patch(
+        f"/team-requests/{request['id']}",
+        json={"status": "accepted"},
+    ).status_code == 200
+
+    response = client.get(f"/teams/{first['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["team_size"] == 2
+    assert response.json()["max_team_size"] == 4
+    assert response.json()["open_seats"] == 2
+    assert response.json()["accepted_teammates"][0]["id"] == teammate["id"]
+    assert response.json()["missing_roles"] == ["UI/UX Designer"]
+    assert response.json()["missing_skills"] == ["figma", "react"]
+    assert candidate["id"] not in {member["id"] for member in response.json()["team_members"]}
+
+
+def test_seed_endpoint_leaves_existing_user_data_untouched(client: TestClient):
+    event = create_event(client)
+    response = client.post("/seed")
+
+    assert response.status_code == 200
+    assert response.json()["events_added"] == 0
+    assert response.json()["profiles_added"] == 0
+    assert client.get("/events").json() == [event]
+
+
+def test_seed_endpoint_loads_once_when_database_is_empty(client: TestClient):
+    first_load = client.post("/seed")
+    events = client.get("/events").json()
+    profiles = client.get("/profiles").json()
+    repeated_load = client.post("/seed")
+
+    assert first_load.status_code == 200
+    assert first_load.json()["events_added"] == 2
+    assert first_load.json()["profiles_added"] == 8
+    assert len(events) == 2
+    assert len(profiles) == 8
+    assert repeated_load.json()["events_added"] == 0
+    assert repeated_load.json()["profiles_added"] == 0
 
 
 def test_pending_request_note_edit_status_transition_and_event_cascade(client: TestClient):

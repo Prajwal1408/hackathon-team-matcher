@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import delete, or_, select, text
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from ..database import get_db
@@ -9,6 +9,10 @@ from ..schemas import (
     TeamRequestNoteUpdate,
     TeamRequestRead,
     TeamRequestStatusUpdate,
+)
+from ..services.teams import (
+    accepted_team_for_profile,
+    serialize_sqlite_write,
 )
 
 router = APIRouter(prefix="/team-requests", tags=["team requests"])
@@ -30,6 +34,12 @@ def request_to_read(request: TeamRequest, sender: Profile, recipient: Profile) -
 
 @router.post("", response_model=TeamRequestRead, status_code=201)
 def create_team_request(payload: TeamRequestCreate, db: Session = Depends(get_db)):
+    serialize_sqlite_write(db)
+    event = db.scalar(
+        select(Event).where(Event.id == payload.event_id).with_for_update()
+    )
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
     sender = db.get(Profile, payload.from_profile_id)
     recipient = db.get(Profile, payload.to_profile_id)
     if sender is None or recipient is None:
@@ -38,6 +48,14 @@ def create_team_request(payload: TeamRequestCreate, db: Session = Depends(get_db
         raise HTTPException(status_code=400, detail="A profile cannot invite itself")
     if sender.event_id != payload.event_id or recipient.event_id != payload.event_id:
         raise HTTPException(status_code=400, detail="Both profiles must belong to the selected event")
+
+    sender_team = accepted_team_for_profile(db, payload.event_id, sender.id)
+    recipient_team = accepted_team_for_profile(db, payload.event_id, recipient.id)
+    if sender_team & recipient_team:
+        raise HTTPException(
+            status_code=409,
+            detail="These profiles are already connected as accepted teammates",
+        )
 
     existing = db.scalar(
         select(TeamRequest).where(
@@ -96,8 +114,12 @@ def update_team_request(
     payload: TeamRequestStatusUpdate,
     db: Session = Depends(get_db),
 ):
-    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
-    request = db.get(TeamRequest, request_id)
+    serialize_sqlite_write(db)
+    request = db.scalar(
+        select(TeamRequest)
+        .where(TeamRequest.id == request_id)
+        .with_for_update()
+    )
     if request is None:
         db.rollback()
         raise HTTPException(status_code=404, detail="Team request not found")
@@ -105,39 +127,27 @@ def update_team_request(
         db.rollback()
         raise HTTPException(status_code=400, detail="Only pending requests can be updated")
     if payload.status == "accepted":
-        event = db.get(Event, request.event_id)
+        event = db.scalar(
+            select(Event)
+            .where(Event.id == request.event_id)
+            .with_for_update()
+        )
         if event is None:
             db.rollback()
             raise HTTPException(status_code=404, detail="Event not found")
-        team_size = db.scalar(
-            text(
-                """
-                WITH RECURSIVE team_profiles(profile_id) AS (
-                    SELECT :from_profile_id
-                    UNION
-                    SELECT :to_profile_id
-                    UNION
-                    SELECT CASE
-                        WHEN accepted.from_profile_id = team_profiles.profile_id
-                        THEN accepted.to_profile_id
-                        ELSE accepted.from_profile_id
-                    END
-                    FROM team_requests AS accepted
-                    JOIN team_profiles
-                      ON accepted.from_profile_id = team_profiles.profile_id
-                      OR accepted.to_profile_id = team_profiles.profile_id
-                    WHERE accepted.event_id = :event_id
-                      AND accepted.status = 'accepted'
-                )
-                SELECT COUNT(*) FROM team_profiles
-                """
-            ),
-            {
-                "from_profile_id": request.from_profile_id,
-                "to_profile_id": request.to_profile_id,
-                "event_id": request.event_id,
-            },
+        sender_team = accepted_team_for_profile(
+            db, request.event_id, request.from_profile_id
         )
+        recipient_team = accepted_team_for_profile(
+            db, request.event_id, request.to_profile_id
+        )
+        if sender_team & recipient_team:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="These profiles are already connected as accepted teammates",
+            )
+        team_size = len(sender_team | recipient_team)
         if team_size > event.max_team_size:
             db.rollback()
             raise HTTPException(

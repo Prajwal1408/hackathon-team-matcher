@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .constants import normalize_role, normalize_skill, normalize_timezone
+
 
 class EventFields(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=160)]
@@ -35,6 +37,12 @@ class EventFields(BaseModel):
         except ValueError as exc:
             raise ValueError("Date must use ISO format YYYY-MM-DD") from exc
         return value
+
+    @model_validator(mode="after")
+    def validate_deadline_order(self):
+        if self.start_date and self.deadline and date.fromisoformat(self.deadline) < date.fromisoformat(self.start_date):
+            raise ValueError("Registration deadline cannot be earlier than the event start date")
+        return self
 
     @field_validator("notes")
     @classmethod
@@ -77,6 +85,12 @@ class EventUpdate(EventFields):
         for field in ("name", "platform", "start_date", "deadline", "max_team_size", "source_type"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null")
+        if (
+            self.start_date
+            and self.deadline
+            and date.fromisoformat(self.deadline) < date.fromisoformat(self.start_date)
+        ):
+            raise ValueError("Registration deadline cannot be earlier than the event start date")
         return self
 
 
@@ -125,10 +139,20 @@ class ProfileCreate(BaseModel):
             raise ValueError("This field cannot be blank")
         return cleaned
 
+    @field_validator("role_desired")
+    @classmethod
+    def canonicalize_role(cls, value: str) -> str:
+        return normalize_role(value)
+
+    @field_validator("timezone")
+    @classmethod
+    def canonicalize_timezone(cls, value: str) -> str:
+        return normalize_timezone(value)
+
     @field_validator("skills")
     @classmethod
     def normalize_skills(cls, values: list[str]) -> list[str]:
-        return list(dict.fromkeys(skill.strip().lower() for skill in values if skill.strip()))
+        return list(dict.fromkeys(normalize_skill(skill) for skill in values if skill.strip()))
 
 
 class ProfileUpdate(BaseModel):
@@ -149,12 +173,22 @@ class ProfileUpdate(BaseModel):
             raise ValueError("This field cannot be blank")
         return cleaned
 
+    @field_validator("role_desired")
+    @classmethod
+    def canonicalize_role(cls, value: str | None) -> str | None:
+        return normalize_role(value) if value is not None else None
+
+    @field_validator("timezone")
+    @classmethod
+    def canonicalize_timezone(cls, value: str | None) -> str | None:
+        return normalize_timezone(value) if value is not None else None
+
     @field_validator("skills")
     @classmethod
     def normalize_optional_skills(cls, values: list[str] | None) -> list[str] | None:
         if values is None:
             return None
-        return list(dict.fromkeys(skill.strip().lower() for skill in values if skill.strip()))
+        return list(dict.fromkeys(normalize_skill(skill) for skill in values if skill.strip()))
 
     @model_validator(mode="after")
     def validate_patch(self):
@@ -186,6 +220,25 @@ class MatchRead(ProfileRead):
     missing_skills_filled: list[str]
     complementary_role: bool
     reason: str
+    already_teammate: bool = False
+
+
+class ProfileOptionsRead(BaseModel):
+    roles: list[str]
+    timezones: list[str]
+    skill_suggestions: list[str]
+
+
+class TeamSummaryRead(BaseModel):
+    profile_id: int
+    event_id: int
+    team_members: list[ProfileRead]
+    accepted_teammates: list[ProfileRead]
+    team_size: int
+    max_team_size: int
+    open_seats: int
+    missing_roles: list[str]
+    missing_skills: list[str]
 
 
 class TeamRequestCreate(BaseModel):

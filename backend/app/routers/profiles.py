@@ -3,10 +3,20 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..constants import SKILL_SUGGESTIONS, SUPPORTED_ROLES, SUPPORTED_TIMEZONES
 from ..models import Event, Profile, TeamRequest
-from ..schemas import ProfileCreate, ProfileRead, ProfileUpdate
+from ..schemas import ProfileCreate, ProfileOptionsRead, ProfileRead, ProfileUpdate
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
+
+
+@router.get("/options", response_model=ProfileOptionsRead)
+def get_profile_options():
+    return ProfileOptionsRead(
+        roles=SUPPORTED_ROLES,
+        timezones=SUPPORTED_TIMEZONES,
+        skill_suggestions=SKILL_SUGGESTIONS,
+    )
 
 
 def profile_to_read(profile: Profile) -> ProfileRead:

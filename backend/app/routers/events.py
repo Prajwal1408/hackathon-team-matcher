@@ -17,6 +17,7 @@ from ..schemas import (
     EventsImportRequest,
     EventsImportResponse,
 )
+from ..services.teams import largest_accepted_team_size, serialize_sqlite_write
 
 router = APIRouter(prefix="/events", tags=["events"])
 PRESETS_PATH = Path(__file__).resolve().parents[2] / "data" / "hackathons.json"
@@ -99,10 +100,28 @@ def list_events(db: Session = Depends(get_db)):
 
 @router.patch("/{event_id}", response_model=EventRead)
 def update_event(event_id: int, payload: EventUpdate, db: Session = Depends(get_db)):
-    event = db.get(Event, event_id)
+    serialize_sqlite_write(db)
+    event = db.scalar(
+        select(Event).where(Event.id == event_id).with_for_update()
+    )
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    start_date = changes.get("start_date", event.start_date)
+    deadline = changes.get("deadline", event.deadline)
+    if start_date and deadline and deadline < start_date:
+        raise HTTPException(
+            status_code=400,
+            detail="Registration deadline cannot be earlier than the event start date",
+        )
+    new_max_team_size = changes.get("max_team_size", event.max_team_size)
+    largest_team = largest_accepted_team_size(db, event_id)
+    if new_max_team_size < largest_team:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Maximum team size cannot be lower than the largest accepted team ({largest_team})",
+        )
+    for field, value in changes.items():
         setattr(event, field, value)
     db.commit()
     db.refresh(event)

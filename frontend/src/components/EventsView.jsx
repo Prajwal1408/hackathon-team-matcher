@@ -230,13 +230,13 @@ export default function EventsView({
                       <input type="checkbox" className="mt-1 h-4 w-4 accent-indigo-600" disabled={duplicate} checked={checked} onChange={() => togglePreset(preset)} />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div><p className="text-[11px] font-bold uppercase tracking-wide text-brand">{preset.platform}</p><p className="mt-1 font-semibold text-ink">{preset.name}</p></div>
-                          {duplicate && <span className="rounded-full bg-slate-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-600">Already added</span>}
+                          <div><p className="text-xs font-bold uppercase tracking-wide text-brand">{preset.platform}</p><p className="mt-1 font-semibold text-ink">{preset.name}</p></div>
+                          {duplicate && <span className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-slate-700">Already added</span>}
                         </div>
                         <p className="mt-2 text-xs text-muted">{preset.start_date} – {preset.deadline} · Up to {preset.max_team_size} people</p>
                         {preset.notes && <p className="mt-2 text-xs leading-5 text-slate-600">{preset.notes}</p>}
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] text-slate-400">{preset.source_label}</span>
+                          <span className="text-xs text-slate-600">{preset.source_label}</span>
                           {preset.external_url && <a href={preset.external_url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="text-xs font-semibold text-brand hover:underline">View source ↗</a>}
                         </div>
                       </div>
@@ -293,20 +293,20 @@ export default function EventsView({
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {events.map((event, index) => (
-            <article key={event.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
+          {events.map((event, index) => {
+            const countdown = deadlineCountdown(event.deadline);
+            return <article key={event.id} className={`overflow-hidden rounded-2xl border border-slate-200 ${countdown.past ? "bg-slate-50 grayscale-[0.6]" : "bg-white"} shadow-card`}>
               <div className={`h-2 bg-gradient-to-r ${eventAccents[index % eventAccents.length]}`} />
               <div className="p-6">
                 <div className="mb-5 flex items-start justify-between gap-3">
                   <div><p className="mb-2 text-xs font-bold uppercase tracking-wider text-brand">{event.platform}</p><h3 className="text-lg font-bold text-ink">{event.name}</h3></div>
-                  <span className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-muted">#{String(event.id).padStart(2, "0")}</span>
                 </div>
                 {event.source_type === "imported" && <p className="mb-3 text-xs font-medium text-violet-700">Imported · {event.source_label || "Curated listing"}</p>}
+                <p className={`mb-4 text-sm font-semibold ${countdown.past ? "text-slate-600" : "text-emerald-800"}`}>{countdown.label}</p>
                 <div className="mb-4 grid grid-cols-2 gap-3">
                   <Info label="Starts" value={event.start_date || "Set start date"} />
                   <Info label="Deadline" value={event.deadline} />
                   <Info label="Team size" value={`Up to ${event.max_team_size} people`} />
-                  <Info label="Platform" value={event.platform} />
                 </div>
                 {event.notes && <p className="mb-4 rounded-xl bg-slate-50 p-3 text-sm leading-5 text-slate-600">{event.notes}</p>}
                 {event.external_url && <a href={event.external_url} target="_blank" rel="noreferrer" className="mb-4 inline-block text-xs font-semibold text-brand hover:underline">Open event source ↗</a>}
@@ -316,8 +316,8 @@ export default function EventsView({
                   <button onClick={() => removeEvent(event)} className="rounded-xl border border-red-100 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50">Delete</button>
                 </div>
               </div>
-            </article>
-          ))}
+            </article>;
+          })}
         </div>
       )}
     </section>
@@ -329,9 +329,19 @@ function Field({ label, children }) {
 }
 
 function Info({ label, value }) {
-  return <div className="rounded-xl bg-canvas p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</p><p className="mt-1 text-sm font-semibold text-ink">{value}</p></div>;
+  return <div className="rounded-xl bg-canvas p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-700">{label}</p><p className="mt-1 text-sm font-semibold text-ink">{value}</p></div>;
 }
 
 function presetKey(preset) {
   return preset.external_url || `${preset.platform.toLowerCase()}::${preset.name.toLowerCase()}`;
+}
+
+function deadlineCountdown(deadline) {
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  if (!deadline) return { past: false, label: "Deadline not set" };
+  const days = Math.round((Date.parse(`${deadline}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000);
+  if (days < 0) return { past: true, label: "Registration closed" };
+  if (days === 0) return { past: false, label: "Closes today" };
+  return { past: false, label: `Closes in ${days} day${days === 1 ? "" : "s"}` };
 }
