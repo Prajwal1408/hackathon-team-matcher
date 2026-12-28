@@ -1,0 +1,92 @@
+[
+  {
+    "name": "hack-mas",
+    "platform": "Devfolio",
+    "start_date": "2026-12-30",
+    "deadline": "2026-12-31",
+    "max_team_size": 4,
+    "external_url": "https://hack-mas.devfolio.co/",
+    "source_label": "Devfolio hackathon page",
+    "notes": "Official event dates are Dec 30-31, 2026. The listing does not show a team-size cap; confirm organizer rules and application availability at the event page."
+  },
+  {
+    "name": "HorizonFest 2027",
+    "platform": "Devfolio",
+    "start_date": "2027-01-01",
+    "deadline": "2027-01-02",
+    "max_team_size": 4,
+    "external_url": "https://horizonfest2027.devfolio.co/",
+    "source_label": "Devfolio hackathon page",
+    "notes": "Official event dates are Jan 1-2, 2027 in Biratnagar, Nepal. Confirm the team-size cap and application cutoff on the event page."
+  },
+  {
+    "name": "Hack Canada 2027",
+    "platform": "Major League Hacking (MLH)",
+    "start_date": "2027-01-08",
+    "deadline": "2027-01-10",
+    "max_team_size": 4,
+    "external_url": "https://www.mlh.com/events/hack-canada-2027.md",
+    "source_label": "MLH 2027 Season Schedule",
+    "notes": "Official schedule lists Jan 8-10, 2027 in Toronto. Confirm team-size rules and submission cutoff with the organizer."
+  },
+  {
+    "name": "BrébeufHx 10.0",
+    "platform": "Major League Hacking (MLH)",
+    "start_date": "2027-01-08",
+    "deadline": "2027-01-09",
+    "max_team_size": 4,
+    "external_url": "https://www.mlh.com/events/brebeufhx-10-0.md",
+    "source_label": "MLH 2027 Season Schedule",
+    "notes": "Official schedule lists Jan 8-9, 2027 in Montreal. Confirm team-size rules and submission cutoff with the organizer."
+  },
+  {
+    "name": "Techacks 5.0",
+    "platform": "Major League Hacking (MLH)",
+    "start_date": "2027-01-15",
+    "deadline": "2027-01-16",
+    "max_team_size": 4,
+    "external_url": "https://www.mlh.com/events/techacks-5-0.md",
+    "source_label": "MLH 2027 Season Schedule",
+    "notes": "Official schedule lists Jan 15-16, 2027 in Rajpura, Punjab. Confirm team-size rules and submission cutoff with the organizer."
+  },
+  {
+    "name": "UofTHacks",
+    "platform": "Major League Hacking (MLH)",
+    "start_date": "2027-01-15",
+    "deadline": "2027-01-17",
+    "max_team_size": 4,
+    "external_url": "https://www.mlh.com/events/uofthacks-99.md",
+    "source_label": "MLH 2027 Season Schedule",
+    "notes": "Official schedule lists Jan 15-17, 2027 in Toronto. Confirm team-size rules and submission cutoff with the organizer."
+  },
+  {
+    "name": "McHacks 14",
+    "platform": "Major League Hacking (MLH)",
+    "start_date": "2027-01-16",
+    "deadline": "2027-01-17",
+    "max_team_size": 4,
+    "external_url": "https://www.mlh.com/events/mchacks-14.md",
+    "source_label": "MLH 2027 Season Schedule",
+    "notes": "Official schedule lists Jan 16-17, 2027 in Montreal. Confirm team-size rules and submission cutoff with the organizer."
+  },
+  {
+    "name": "Hacklytics 2027",
+    "platform": "Major League Hacking (MLH)",
+    "start_date": "2027-02-26",
+    "deadline": "2027-02-28",
+    "max_team_size": 4,
+    "external_url": "https://www.mlh.com/events/hacklytics-2027.md",
+    "source_label": "MLH 2027 Season Schedule",
+    "notes": "Official schedule lists Feb 26-28, 2027 in Atlanta. Confirm team-size rules and submission cutoff with the organizer."
+  },
+  {
+    "name": "Ultimate AI Game Hackathon",
+    "platform": "lablab.ai",
+    "start_date": "2026-11-30",
+    "deadline": "2027-01-31",
+    "max_team_size": 4,
+    "external_url": "https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon",
+    "source_label": "lablab.ai / Starfield Labs event page",
+    "notes": "The event page lists a Nov 30, 2026 kick-off and Jan 31, 2027 registration and submission close. Confirm team-size rules on the event page."
+  }
+]
